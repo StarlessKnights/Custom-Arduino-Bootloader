@@ -13,3 +13,11 @@ void app_entry(void)
         __asm volatile("nop");
     }
 }
+
+void default_handler(void)
+{
+    while (1)
+    {
+        __asm volatile("nop");
+    }
+}
