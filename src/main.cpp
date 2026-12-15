@@ -1,11 +1,12 @@
 #include <Arduino.h>
 #include "boot_flag.hpp"
 #include "update.hpp"
-
-constexpr uint32_t APP_ADDRESS = 0x00010000;
+#include "app_layout.hpp"
+#include "image_check.hpp"
+#include "handoff.hpp"
 
 extern "C" [[noreturn]] void launch_application(uint32_t vector_table_address);
-[[noreturn]] void handoffToApplication()
+void handoffToApplication()
 {
   // disable interrupts
   __disable_irq();
@@ -54,26 +55,20 @@ void setup()
   Serial.println("Checking boot flag...");
   bootMode = CheckBootFlag();
 
+  if (bootMode == BootMode::NormalBoot && !appVectorsValid())
+  {
+    Serial.println("No valid application found, entering update mode...");
+    bootMode = BootMode::UpdateMode;
+  }
+
   if (bootMode == BootMode::UpdateMode)
   {
     Serial.println("Booting into update mode...");
-    // Call the update function
-    uint8_t result = updateFirmware();
-    if (result == 0)
-    {
-      Serial.println("Firmware update completed successfully.");
-    }
-    else
-    {
-      Serial.print("Firmware update failed with error code: ");
-      Serial.println(result);
-    }
+    updateFirmware(); // never returns
   }
-  else
-  {
-    Serial.println("Normal boot mode detected.");
-    handoffToApplication();
-  }
+
+  Serial.println("Normal boot mode detected.");
+  handoffToApplication();
 }
 
 void loop()
