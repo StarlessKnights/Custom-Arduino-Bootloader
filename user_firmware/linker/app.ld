@@ -27,11 +27,19 @@ SECTIONS
 
     .data :
     {
+        . = ALIGN(4);
+        _sdata = .;
         *(.data*)
+        . = ALIGN(4);
+        _edata = .;
     } > RAM AT > FLASH
 
-    .bss :
+    _sidata = LOADADDR(.data);
+
+    .bss (NOLOAD) :
     {
+        . = ALIGN(4);
+        _sbss = .;
         *(.bss*)
         *(COMMON)
         . = ALIGN(4);
