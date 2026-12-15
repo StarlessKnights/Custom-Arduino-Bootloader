@@ -2,7 +2,10 @@
 #include <stdint.h>
 
 // define eeprom address near end of memory
-constexpr int UPDATE_FLAG_ADDR = 8188;
+constexpr uint32_t EEPROM_SIZE = 8192;
+constexpr uint32_t UPDATE_FLAG_ADDR = EEPROM_SIZE - sizeof(uint32_t);
+
+static_assert(UPDATE_FLAG_ADDR + sizeof(uint32_t) <= EEPROM_SIZE);
 
 // magic numbers to indicate boot mode
 constexpr uint32_t MAGIC_UPDATE_MODE = 0x55AA1234;

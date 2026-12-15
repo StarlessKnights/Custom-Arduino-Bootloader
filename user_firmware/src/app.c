@@ -13,7 +13,7 @@ extern uint32_t _edata;
 extern uint32_t _sbss;
 extern uint32_t _ebss;
 
-static void app_main(void)
+static void __attribute__((noinline)) app_main(void)
 {
     volatile uint32_t counter = 0;
 
@@ -24,7 +24,16 @@ static void app_main(void)
     }
 }
 
-void app_startup(void)
+void default_handler(void)
+{
+    while (1)
+    {
+        __asm volatile("nop");
+    }
+}
+
+// reset handler: the vector table loads MSP from _estack before jumping here
+void app_entry(void)
 {
     uint32_t *src;
     uint32_t *dst;

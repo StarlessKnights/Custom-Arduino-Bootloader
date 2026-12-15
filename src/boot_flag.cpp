@@ -20,10 +20,15 @@ BootMode CheckBootFlag()
 
 uint8_t SetBootFlag(BootMode mode)
 {
-    uint32_t bootFlag = (mode == BootMode::UpdateMode) ? MAGIC_UPDATE_MODE : MAGIC_NORMAL_BOOT;
+    uint32_t expected =
+        (mode == BootMode::UpdateMode)
+            ? MAGIC_UPDATE_MODE
+            : MAGIC_NORMAL_BOOT;
 
-    // Write the boot flag to EEPROM
-    EEPROM.put(UPDATE_FLAG_ADDR, bootFlag);
+    EEPROM.put(UPDATE_FLAG_ADDR, expected);
 
-    return 0; // Return 0 to indicate success
+    uint32_t actual = 0;
+    EEPROM.get(UPDATE_FLAG_ADDR, actual);
+
+    return (actual == expected) ? 0 : 1;
 }

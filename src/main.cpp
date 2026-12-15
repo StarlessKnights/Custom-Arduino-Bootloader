@@ -2,22 +2,42 @@
 #include "boot_flag.hpp"
 #include "update.hpp"
 
-using AppEntry = void (*)();
-
 constexpr uint32_t APP_ADDRESS = 0x00010000;
 
+extern "C" [[noreturn]] void launch_application(uint32_t vector_table_address);
 [[noreturn]] void handoffToApplication()
 {
+  // disable interrupts
   __disable_irq();
 
-  AppEntry app = reinterpret_cast<AppEntry>(APP_ADDRESS | 1u);
+  // pause systick
+  SysTick->CTRL = 0;
+  SysTick->LOAD = 0;
+  SysTick->VAL = 0;
 
-  app();
+  // clear exceptions
+  SCB->ICSR = SCB_ICSR_PENDSTCLR_Msk |
+              SCB_ICSR_PENDSVCLR_Msk;
 
-  while (true)
+  // disable configurable interrupts
+  constexpr uint32_t nvicWords = sizeof(NVIC->ICER) / sizeof(NVIC->ICER[0]);
+
+  for (uint32_t i = 0; i < nvicWords; i++)
   {
-    __NOP();
+    NVIC->ICER[i] = 0xFFFFFFFFu;
+    NVIC->ICPR[i] = 0xFFFFFFFFu;
   }
+
+  // point to the applications vector table
+  SCB->VTOR = APP_ADDRESS;
+
+  // apply
+  __DSB();
+  __ISB();
+
+  launch_application(APP_ADDRESS);
+
+  __builtin_unreachable();
 }
 
 BootMode bootMode;
