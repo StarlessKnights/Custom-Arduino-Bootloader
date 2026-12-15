@@ -1,10 +1,26 @@
 #include <Arduino.h>
 #include "boot_flag.hpp"
-#include "parser.hpp"
 #include "update.hpp"
 
+using AppEntry = void (*)();
+
+constexpr uint32_t APP_ADDRESS = 0x00010000;
+
+[[noreturn]] void handoffToApplication()
+{
+  __disable_irq();
+
+  AppEntry app = reinterpret_cast<AppEntry>(APP_ADDRESS | 1u);
+
+  app();
+
+  while (true)
+  {
+    __NOP();
+  }
+}
+
 BootMode bootMode;
-Parser parser;
 
 void setup()
 {
@@ -36,47 +52,10 @@ void setup()
   else
   {
     Serial.println("Normal boot mode detected.");
+    handoffToApplication();
   }
-
-  // Parser initialization
-  Serial.println("Initializing parser...");
-  parser = Parser();
 }
 
 void loop()
 {
-  if (Serial.available())
-  {
-    String input = Serial.readStringUntil('\n');
-    input.trim(); // Remove any leading/trailing whitespace
-
-    Serial.print("Received command: ");
-    Serial.println(input);
-
-    CommandType command = parser.ParseCommand(input.c_str());
-
-    switch (command)
-    {
-    case CommandType::Update:
-      Serial.println("Executing update command...");
-      SetBootFlag(BootMode::UpdateMode);
-      Serial.println("Update flag set. Resetting...");
-
-      __NVIC_SystemReset();
-
-      break;
-
-    case CommandType::Reset:
-      Serial.println("Executing reset command...");
-
-      __NVIC_SystemReset();
-
-      break;
-
-    case CommandType::Unknown:
-    default:
-      Serial.println("Unknown command received.");
-      break;
-    }
-  }
 }
