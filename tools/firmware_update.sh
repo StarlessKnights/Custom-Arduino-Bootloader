@@ -8,6 +8,24 @@ TARGET="r7fa4m1ab"
 APP_ADDR="0x10000"
 IMAGE=".pio/build/user_firmware/firmware.bin"
 TOTAL_STEPS=9
+BOOTLOADER_ENV="uno_r4_wifi"
+ENTER_UPDATE=0
+
+usage() {
+  printf 'Usage: %s [-u|--enter-update-mode] [-h|--help]\n' "$0" >&2
+  printf '  -u, --enter-update-mode  put the board into update mode first\n' >&2
+  printf '                           (pio run -e %s -t enter_update_mode)\n' "$BOOTLOADER_ENV" >&2
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -u|--enter-update-mode) ENTER_UPDATE=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage; printf 'unknown option: %s\n' "$1" >&2; exit 2 ;;
+  esac
+  shift
+done
+[ "$ENTER_UPDATE" -eq 1 ] && TOTAL_STEPS=$((TOTAL_STEPS + 1))
 
 # ---------- styling ----------
 if [ -t 2 ] && [ -z "${NO_COLOR:-}" ]; then
@@ -83,6 +101,21 @@ validation_cmd=$(printf '%s\n' "$build_output" |
   tail -n 1)
 [ -n "$validation_cmd" ] || die "failed to capture firmware validation command"
 info "validation: $validation_cmd"
+
+# Optional: enter update mode
+if [ "$ENTER_UPDATE" -eq 1 ]; then
+  step "Entering update mode"
+  pio run -e "$BOOTLOADER_ENV" -t enter_update_mode >/dev/null 2>&1 \
+    || die "enter_update_mode failed (is the debugger connected?)"
+  ok "update request sent, board reset"
+  # USB CDC re-enumerates after reset; wait for the port to come back
+  waited=0
+  while [ ! -e "$PORT" ] && [ "$waited" -lt 10 ]; do
+    sleep 1
+    waited=$((waited + 1))
+  done
+  sleep 1
+fi
 
 # 2. Open serial port
 step "Opening ${CYAN}$PORT${RST}${BOLD} @ $BAUD baud"
