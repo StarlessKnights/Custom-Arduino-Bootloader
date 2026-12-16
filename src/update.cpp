@@ -76,11 +76,19 @@ static void quiesceInterrupts()
     for (uint32_t i = 0; i < NVIC_IRQ_SLOTS; i++)
     {
         uint32_t event = R_ICU->IELSR[i] & 0x1FFu;
-        bool isUsb = event == ELC_EVENT_USBFS_INT ||
-                     event == ELC_EVENT_USBFS_RESUME ||
-                     event == ELC_EVENT_USBFS_FIFO_0 ||
-                     event == ELC_EVENT_USBFS_FIFO_1;
-        if (isUsb)
+        // Serial on the UNO R4 WiFi is UART9 (SCI9, bridged to USB by the ESP32);
+        // its write path waits on the TX interrupts. AGT0 drives millis(). Masking
+        // either hangs Serial mid-reply. USBFS is kept too for boards that use it.
+        bool keep = event == ELC_EVENT_SCI9_RXI ||
+                    event == ELC_EVENT_SCI9_TXI ||
+                    event == ELC_EVENT_SCI9_TEI ||
+                    event == ELC_EVENT_SCI9_ERI ||
+                    event == ELC_EVENT_AGT0_INT ||
+                    event == ELC_EVENT_USBFS_INT ||
+                    event == ELC_EVENT_USBFS_RESUME ||
+                    event == ELC_EVENT_USBFS_FIFO_0 ||
+                    event == ELC_EVENT_USBFS_FIFO_1;
+        if (keep)
             continue;
 
         NVIC_DisableIRQ(static_cast<IRQn_Type>(i));

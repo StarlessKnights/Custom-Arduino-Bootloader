@@ -3,7 +3,7 @@
 #include "update.hpp"
 #include "app_layout.hpp"
 #include "image_check.hpp"
-#include "handoff.hpp"
+#include "update_request.hpp"
 
 extern "C" [[noreturn]] void launch_application(uint32_t vector_table_address);
 void handoffToApplication()
@@ -43,6 +43,7 @@ void handoffToApplication()
 
 BootMode bootMode;
 
+
 void setup()
 {
   // Serial port initialization
@@ -50,6 +51,14 @@ void setup()
 
   // Initial boot
   Serial.println("Starting boot sequence...");
+
+  // Host-requested update mode (debug aid)
+  if (UPDATE_REQUEST == MAGIC_UPDATE_REQUEST)
+  {
+    UPDATE_REQUEST = 0;
+    Serial.println("Update requested by host, setting boot flag...");
+    SetBootFlag(BootMode::UpdateMode);
+  }
 
   // Initial boot flag check
   Serial.println("Checking boot flag...");
