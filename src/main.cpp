@@ -5,9 +5,9 @@
 #include "image_check.hpp"
 #include "update_request.hpp"
 
-extern "C" [[noreturn]] void launch_application(uint32_t vector_table_address);
-void handoffToApplication()
-{
+extern "C" [[noreturn]]
+void launch_application(uint32_t vector_table_address);
+void handoffToApplication() {
   // disable interrupts
   __disable_irq();
 
@@ -17,14 +17,12 @@ void handoffToApplication()
   SysTick->VAL = 0;
 
   // clear exceptions
-  SCB->ICSR = SCB_ICSR_PENDSTCLR_Msk |
-              SCB_ICSR_PENDSVCLR_Msk;
+  SCB->ICSR = SCB_ICSR_PENDSTCLR_Msk | SCB_ICSR_PENDSVCLR_Msk;
 
   // disable configurable interrupts
   constexpr uint32_t nvicWords = sizeof(NVIC->ICER) / sizeof(NVIC->ICER[0]);
 
-  for (uint32_t i = 0; i < nvicWords; i++)
-  {
+  for (uint32_t i = 0; i < nvicWords; i++) {
     NVIC->ICER[i] = 0xFFFFFFFFu;
     NVIC->ICPR[i] = 0xFFFFFFFFu;
   }
@@ -43,9 +41,7 @@ void handoffToApplication()
 
 BootMode bootMode;
 
-
-void setup()
-{
+void setup() {
   // Serial port initialization
   Serial.begin(9600);
 
@@ -53,8 +49,7 @@ void setup()
   Serial.println("Starting boot sequence...");
 
   // Host-requested update mode (debug aid)
-  if (UPDATE_REQUEST == MAGIC_UPDATE_REQUEST)
-  {
+  if (UPDATE_REQUEST == MAGIC_UPDATE_REQUEST) {
     UPDATE_REQUEST = 0;
     Serial.println("Update requested by host, setting boot flag...");
     SetBootFlag(BootMode::UpdateMode);
@@ -64,22 +59,18 @@ void setup()
   Serial.println("Checking boot flag...");
   bootMode = CheckBootFlag();
 
-  if (bootMode == BootMode::NormalBoot && !appVectorsValid())
-  {
+  if (bootMode == BootMode::NormalBoot && !appVectorsValid()) {
     Serial.println("No valid application found, entering update mode...");
     bootMode = BootMode::UpdateMode;
   }
 
-  if (bootMode == BootMode::UpdateMode)
-  {
+  if (bootMode == BootMode::UpdateMode) {
     Serial.println("Booting into update mode...");
-    updateFirmware(); // never returns
+    updateFirmware();  // never returns
   }
 
   Serial.println("Normal boot mode detected.");
   handoffToApplication();
 }
 
-void loop()
-{
-}
+void loop() {}
