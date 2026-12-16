@@ -13,52 +13,46 @@ extern uint32_t _edata;
 extern uint32_t _sbss;
 extern uint32_t _ebss;
 
-static void __attribute__((noinline)) app_main(void)
-{
-    volatile uint32_t counter = 0;
+const uint8_t __attribute__((used)) dummy_flash_bloat[512 * 1024] = {0xAA};
 
-    while (1)
-    {
-        counter++;
-        __asm volatile("nop");
-    }
+static void __attribute__((noinline)) app_main(void) {
+  volatile uint8_t keep = dummy_flash_bloat[0];
+  (void)keep;
+
+  while (1) {
+    __asm volatile("nop");
+  }
 }
 
-void default_handler(void)
-{
-    while (1)
-    {
-        __asm volatile("nop");
-    }
+void default_handler(void) {
+  while (1) {
+    __asm volatile("nop");
+  }
 }
 
 // reset handler: the vector table loads MSP from _estack before jumping here
-void app_entry(void)
-{
-    uint32_t *src;
-    uint32_t *dst;
+void app_entry(void) {
+  uint32_t *src;
+  uint32_t *dst;
 
-    // copy initialized data from flash to ram
-    src = &_sidata;
-    dst = &_sdata;
+  // copy initialized data from flash to ram
+  src = &_sidata;
+  dst = &_sdata;
 
-    while (dst < &_edata)
-    {
-        *dst++ = *src++;
-    }
+  while (dst < &_edata) {
+    *dst++ = *src++;
+  }
 
-    // zero out bss
-    for (dst = &_sbss; dst < &_ebss; dst++)
-    {
-        *dst = 0;
-    }
+  // zero out bss
+  for (dst = &_sbss; dst < &_ebss; dst++) {
+    *dst = 0;
+  }
 
-    // start application
-    app_main();
+  // start application
+  app_main();
 
-    // dont return
-    while (1)
-    {
-        __asm volatile("nop");
-    }
+  // dont return
+  while (1) {
+    __asm volatile("nop");
+  }
 }
