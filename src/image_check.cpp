@@ -1,19 +1,10 @@
 #include "image_check.hpp"
 #include "app_layout.hpp"
 
-uint32_t crc32Compute(const uint8_t* data, uint32_t len) {
-  uint32_t crc = 0xFFFFFFFFu;
-
-  for (uint32_t i = 0; i < len; i++) {
-    crc ^= data[i];
-
-    for (int b = 0; b < 8; b++) {
-      crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
-    }
-  }
-
-  return ~crc;
-}
+#if !__has_include("signing_pubkey.hpp")
+#error "include/signing_pubkey.hpp is missing, run tools/gen_signing_key.py first"
+#endif
+#include "signing_pubkey.hpp"
 
 bool appVectorsValid() {
   const volatile uint32_t* vt = reinterpret_cast<const volatile uint32_t*>(APP_ADDRESS);
@@ -28,4 +19,21 @@ bool appVectorsValid() {
 
   uint32_t target = reset & ~1u;
   return target >= APP_ADDRESS && target < APP_ADDRESS + APP_MAX_SIZE;
+}
+
+// verification needs ~1.6 KB of stack and the firmware only allows 1 KB.
+// this runs verification on a separate stack to avoid stack overflow.
+extern "C" uint32_t call_on_stack(void* arg, uint32_t (*fn)(void*), void* stackTop);
+
+// byte aligned for sha512 and ed25519, which require 64-byte alignment. 8-byte alignment is enough for the stack
+// pointer.
+alignas(8) static uint8_t g_verifyStack[3072];
+
+static uint32_t verifyOnStack(void*) {
+  return static_cast<uint32_t>(
+      verifyImage(reinterpret_cast<const uint8_t*>(APP_ADDRESS), APP_MAX_SIZE, SIGNING_PUBKEY));
+}
+
+VerifyResult appImageVerify() {
+  return static_cast<VerifyResult>(call_on_stack(nullptr, verifyOnStack, g_verifyStack + sizeof(g_verifyStack)));
 }

@@ -9,7 +9,7 @@
 
 // format: cm <name> [args]\n -> exactly one "OK [data]" / "ERR <code> [msg]" line.
 // numbers in hex
-constexpr uint32_t BOOTLOADER_VERSION = 1;
+constexpr uint32_t BOOTLOADER_VERSION = 2;
 constexpr size_t LINE_MAX_LEN = 96;
 constexpr int MAX_TOKENS = 5;
 constexpr uint32_t NVIC_IRQ_SLOTS = 32;
@@ -18,16 +18,14 @@ enum : uint8_t {
   ERR_UNKNOWN_CMD = 1,
   ERR_BAD_ARGS = 2,
   ERR_RANGE = 3,
-  ERR_CRC = 4,
+  ERR_SIGNATURE = 4,
   ERR_VECTORS = 5,
   ERR_NOT_VALIDATED = 6,
   ERR_LINE_TOO_LONG = 7,
 };
 
-// last successfully validated image, required by boot
+// set once the image in flash passed verification, required by boot
 static bool g_validated = false;
-static uint32_t g_len = 0;
-static uint32_t g_crc = 0;
 
 static void replyOk(const char* data = nullptr) {
   Serial.print("OK");
@@ -86,50 +84,35 @@ static void quiesceInterrupts() {
   __ISB();
 }
 
-// returns 0 on success, otherwise the error code
-static uint8_t checkImage(uint32_t len, uint32_t expectedCrc) {
-  if (len < 8 || len > APP_MAX_SIZE) {
-    replyErr(ERR_RANGE, "length out of range");
-    return ERR_RANGE;
+// verifies the signed image in flash. returns 0 on success, otherwise the error code
+static uint8_t checkImage() {
+  VerifyResult r = appImageVerify();
+
+  if (r == VerifyResult::Ok) {
+    if (!appVectorsValid()) {
+      replyErr(ERR_VECTORS, "invalid vector table");
+      return ERR_VECTORS;
+    }
+
+    return 0;
   }
 
-  uint32_t actual = crc32Compute(reinterpret_cast<const uint8_t*>(APP_ADDRESS), len);
-
-  if (actual != expectedCrc) {
-    char buf[32];
-    snprintf(buf, sizeof(buf), "crc mismatch got=0x%08lX", static_cast<unsigned long>(actual));
-    replyErr(ERR_CRC, buf);
-    return ERR_CRC;
-  }
-
-  if (!appVectorsValid()) {
-    replyErr(ERR_VECTORS, "invalid vector table");
-    return ERR_VECTORS;
-  }
-
-  return 0;
+  uint8_t code = (r == VerifyResult::BadLength) ? ERR_RANGE : ERR_SIGNATURE;
+  replyErr(code, verifyResultText(r));
+  return code;
 }
 
-static void cmdValidate(int argc, char** argv) {
-  uint32_t addr, len, crc;
-  if (argc != 4 || !parseHex(argv[1], addr) || !parseHex(argv[2], len) || !parseHex(argv[3], crc)) {
-    replyErr(ERR_BAD_ARGS, "usage: validate <addr> <len> <crc32>");
-    return;
-  }
-
-  if (addr != APP_ADDRESS) {
-    replyErr(ERR_RANGE, "addr must be app base");
+static void cmdValidate(int argc) {
+  if (argc != 1) {
+    replyErr(ERR_BAD_ARGS, "usage: validate");
     return;
   }
 
   g_validated = false;
-  if (checkImage(len, crc) != 0)
+  if (checkImage() != 0)
     return;
 
   g_validated = true;
-  g_len = len;
-  g_crc = crc;
-
   replyOk();
 }
 
@@ -139,7 +122,8 @@ static void cmdBoot() {
     return;
   }
 
-  if (checkImage(g_len, g_crc) != 0) {
+  // check again right before the jump
+  if (checkImage() != 0) {
     g_validated = false;
     return;
   }
@@ -184,7 +168,7 @@ static void dispatch(char* line) {
     quiesceInterrupts();
     replyOk();
   } else if (strcmp(cmd, "validate") == 0) {
-    cmdValidate(nargs, args);
+    cmdValidate(nargs);
   } else if (strcmp(cmd, "boot") == 0) {
     cmdBoot();
   } else if (strcmp(cmd, "reboot") == 0) {

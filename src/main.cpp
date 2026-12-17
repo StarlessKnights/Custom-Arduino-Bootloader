@@ -64,6 +64,18 @@ void setup() {
     bootMode = BootMode::UpdateMode;
   }
 
+  if (bootMode == BootMode::NormalBoot) {
+    Serial.println("Verifying application signature...");
+    VerifyResult result = appImageVerify();
+
+    if (result != VerifyResult::Ok) {
+      Serial.print("Signature check failed (");
+      Serial.print(verifyResultText(result));
+      Serial.println("), entering update mode...");
+      bootMode = BootMode::UpdateMode;
+    }
+  }
+
   if (bootMode == BootMode::UpdateMode) {
     Serial.println("Booting into update mode...");
     updateFirmware();  // never returns

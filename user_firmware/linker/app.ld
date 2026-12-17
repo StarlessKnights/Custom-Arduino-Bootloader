@@ -2,7 +2,7 @@ ENTRY(app_entry)
 
 MEMORY
 {
-    FLASH (rx) : ORIGIN = 0x00010000, LENGTH = 0x00030000
+    FLASH (rx) : ORIGIN = 0x00014000, LENGTH = 0x0002C000
     RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 0x00008000
 }
 
@@ -16,6 +16,11 @@ SECTIONS
     {
         . = ALIGN(256);
         KEEP(*(.app_vectors))
+    } > FLASH
+
+    .app_header ORIGIN(FLASH) + 0x200 :
+    {
+        KEEP(*(.app_header))
     } > FLASH
 
     .text :
@@ -53,4 +58,6 @@ SECTIONS
     }
 }
 
+ASSERT(SIZEOF(.app_header) == 0x100, "app header block has the wrong size");
+ASSERT(ADDR(.app_vectors) + SIZEOF(.app_vectors) <= ADDR(.app_header), "vector table does not fit before the app header");
 ASSERT(_ebss <= _stack_bottom, "Not enough RAM for stack and bss!");

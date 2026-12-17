@@ -1,7 +1,8 @@
 #pragma once
-#include <stdint.h>
+#include "image_verify.hpp"
 
-// crc32 computation over a buffer
-uint32_t crc32Compute(const uint8_t* data, uint32_t len);
-
+// cheap sanity check of the app's initial stack pointer and reset vector
 bool appVectorsValid();
+
+// full signature check of the app image in flash against the built-in public key
+VerifyResult appImageVerify();

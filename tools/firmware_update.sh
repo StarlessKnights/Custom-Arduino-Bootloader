@@ -5,7 +5,7 @@ PORT="/dev/cu.usbmodemB43A45371C482"
 BAUD="9600"
 PYOCD="$HOME/.venvs/pyocd314/bin/pyocd"
 TARGET="r7fa4m1ab"
-APP_ADDR="0x10000"
+APP_ADDR="0x14000"
 IMAGE=".pio/build/user_firmware/firmware.bin"
 TOTAL_STEPS=9
 BOOTLOADER_ENV="uno_r4_wifi"
@@ -96,11 +96,8 @@ printf '%s\n' "$build_output" | sed "s/^/      ${DIM}/; s/\$/${RST}/"
 [ "$build_status" -eq 0 ] || die "build failed (exit $build_status)"
 ok "build succeeded"
 
-validation_cmd=$(printf '%s\n' "$build_output" |
-  sed -n 's/^[[:space:]]*\(cm validate .*\)$/\1/p' |
-  tail -n 1)
-[ -n "$validation_cmd" ] || die "failed to capture firmware validation command"
-info "validation: $validation_cmd"
+printf '%s\n' "$build_output" | grep -q '>>> signed ' || die "build did not produce a signed image"
+ok "image signed"
 
 # Optional: enter update mode
 if [ "$ENTER_UPDATE" -eq 1 ]; then
@@ -159,10 +156,10 @@ receive_ok || die "board did not respond after flashing"
 ok "board is back"
 
 # 7. Validate
-step "Validating firmware"
-send "$validation_cmd"
+step "Verifying firmware signature"
+send "cm validate"
 expect_ok
-ok "image validated"
+ok "signature verified"
 ping
 
 # 8. Boot

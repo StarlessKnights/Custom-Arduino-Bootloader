@@ -11,32 +11,68 @@ flags = [f for f in env["LINKFLAGS"] if f != "--specs=nosys.specs"]
 env.Replace(LINKFLAGS=flags)
 
 
-# Print the bootloader command that validates this exact image after flashing it
-# at APP_ADDR. Runs on every `pio run`; `pio run -e user_firmware -t validate_cmd`
-# reprints it without rebuilding.
-import os, zlib
+# Sign the image: fill in the header block reserved by the linker script (see
+# include/app_header.hpp in the bootloader for the layout), so the bootloader will
+# accept it. Runs on every `pio run`. Needs a private key from tools/gen_signing_key.py.
+import os, struct, hashlib, sys
 
-APP_ADDR = 0x10000
+# keep in sync with include/app_layout.hpp and app.ld
+HDR_OFFSET = 0x200
+HDR_SIZE = 0x100
+APP_MAX_SIZE = 0x2C000
+HDR_MAGIC = 0x31474953
+HDR_FORMAT = 1
+DEFAULT_KEY = os.path.expanduser("~/.config/arduino-bootloader/signing_key.pem")
 
 
-def validate_command(env):
-    path = os.path.join(env.subst("$BUILD_DIR"), env.subst("${PROGNAME}.bin"))
+def load_key(env):
+    try:
+        from cryptography.hazmat.primitives import serialization
+    except ImportError:
+        env.Execute("$PYTHONEXE -m pip install cryptography")
+        from cryptography.hazmat.primitives import serialization
+
+    path = os.environ.get("FIRMWARE_SIGNING_KEY", DEFAULT_KEY)
+    if not os.path.exists(path):
+        sys.stderr.write("\nerror: signing key not found at %s\n" % path)
+        sys.stderr.write("       run tools/gen_signing_key.py (and reflash the bootloader)\n\n")
+        env.Exit(1)
     with open(path, "rb") as f:
-        data = f.read()
-    return "cm validate %X %X %08X" % (APP_ADDR, len(data), zlib.crc32(data) & 0xFFFFFFFF)
+        return serialization.load_pem_private_key(f.read(), password=None), path
 
 
-def print_validate_command(source, target, env):
-    print("\n>>> after flashing, send to the bootloader:\n    " + validate_command(env) + "\n")
+def sign_image(env, key, key_path):
+    bin_path = os.path.join(env.subst("$BUILD_DIR"), env.subst("${PROGNAME}.bin"))
+    with open(bin_path, "rb") as f:
+        data = bytearray(f.read())
+
+    if len(data) < HDR_OFFSET + HDR_SIZE or len(data) > APP_MAX_SIZE:
+        sys.stderr.write("error: image size %d is out of range\n" % len(data))
+        env.Exit(1)
+
+    version = int(os.environ.get("FIRMWARE_VERSION", "0"))
+
+    digest = hashlib.sha512(bytes(data[:HDR_OFFSET]) + bytes(data[HDR_OFFSET + HDR_SIZE:])).digest()
+    signed = struct.pack("<IIII", HDR_MAGIC, HDR_FORMAT, version, len(data)) + digest
+    header = signed + key.sign(signed)
+    data[HDR_OFFSET:HDR_OFFSET + HDR_SIZE] = header.ljust(HDR_SIZE, b"\x00")
+
+    with open(bin_path, "wb") as f:
+        f.write(data)
+    print("\n>>> signed %s (%d bytes, key %s)\n" % (os.path.basename(bin_path), len(data), key_path))
 
 
-# on the buildprog alias so it prints even when nothing needed rebuilding
-env.AddPostAction("buildprog", print_validate_command)
+# Don't demand a key just to clean.
+if not env.GetOption("clean"):
+    _key, _key_path = load_key(env)
 
-env.AddCustomTarget(
-    name="validate_cmd",
-    dependencies="$BUILD_DIR/${PROGNAME}.bin",
-    actions=[print_validate_command],
-    title="Validate command",
-    description="Print the `cm validate` line for the current firmware.bin",
-)
+    # sign right after the .bin is (re)generated from the elf
+    env.AddPostAction(
+        "$BUILD_DIR/${PROGNAME}.bin",
+        lambda target, source, env: sign_image(env, _key, _key_path),
+    )
+
+    # An up-to-date build does not regenerate the .bin, so sign an existing one here too.
+    # Signing is deterministic, so this is a no-op unless the key or version changed.
+    if os.path.exists(os.path.join(env.subst("$BUILD_DIR"), env.subst("${PROGNAME}.bin"))):
+        sign_image(env, _key, _key_path)
